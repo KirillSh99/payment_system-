@@ -16,6 +16,54 @@ class Blockchain {
         Block genesis = new Block(0, genesisTx, "0");
         chain.add(genesis);
     }
+
+    public double getBalance(String user) {
+        double balance = 0;
+        for (Block block : chain) {
+            for (Transaction tx : block.getTransactions()) {
+                if (tx.getSender().equals(user)) {
+                    balance -= tx.getBalance();
+                }
+                if (tx.getGeter().equals(user)) {
+                    balance += tx.getBalance();
+                }
+            }
+        }
+        return balance;
+    }
+
+    public void addTransaction(Transaction tx) {
+        if (!tx.getSender().equals("System") && getBalance(tx.getSender()) < tx.getBalance()) {
+            System.out.println("Ошибка: Недостаточно средств у пользователя " + tx.getSender() + " (Текущий баланс: " + getBalance(tx.getSender()) + ")");
+            return;
+        }
+
+        List<Transaction> txList = new ArrayList<>();
+        txList.add(tx);
+        Block lastBlock = chain.get(chain.size() - 1);
+        Block newBlock = new Block(lastBlock.getIndex() + 1, txList, lastBlock.getHash_now());
+        chain.add(newBlock);
+        System.out.println("Транзакция успешно проведена и добавлена в блокчейн!");
+    }
+
+    public void printAllTransactions() {
+        System.out.println("\n--- Вся история транзакций ---");
+        for (Block block : chain) {
+            for (Transaction tx : block.getTransactions()) {
+                System.out.println(tx);
+            }
+        }
+        System.out.println("------------------------------\n");
+    }
+
+    public void printBlockchain() {
+        System.out.println("\n--- Цепочка блоков ---");
+        for (Block block : chain) {
+            System.out.println("Блок #" + block.getIndex() + " | Хэш: " + block.getHash_now() + " | Пред. Хэш: " + block.getHash_past());
+            System.out.println("Транзакции: " + block.getTransactions());
+        }
+        System.out.println("----------------------\n");
+    }
 }
 
 class Transaction{
@@ -92,6 +140,11 @@ class Block{
             throw new RuntimeException(e);
         }
     }
+
+    public List<Transaction> getTransactions() { return transaction_list; }
+    public int getIndex() { return Index; }
+    public String getHash_now() { return Hash_now; }
+    public String getHash_past() { return Hash_past; }
 }
 
 public class Main {
@@ -106,32 +159,48 @@ public class Main {
         Blockchain blockchain = new Blockchain(first_Geter, first_bal);
 
         boolean start = true;
-        System.out.println("Введите:\n1) Чтобы произвести транзакцию\n2) Вывести цепочку транзакций\n3) Вывести цепочку блоков \n4) Чтобы завершить имитацию\n");
-        while (start){
+        System.out.println("Введите:\n1) Произвести транзакцию\n2) Вывести цепочку транзакций\n3) Вывести цепочку блоков\n4) Узнать баланс пользователя\n5) Завершить имитацию\n6) Показать меню\n");
+        while (start) {
             String number = sc.nextLine().trim();
             try {
                 int num = Integer.parseInt(number);
-                switch (num){
+                switch (num) {
                     case 1:
-                        System.out.print("Введите отправителя, получателя и сумму: \n Имя отправителя:");
+                        System.out.print("Имя отправителя: ");
                         String name_Sender = sc.nextLine().trim();
-                        System.out.print("Имя получателя:");
+                        System.out.print("Имя получателя: ");
                         String name_Geter = sc.nextLine().trim();
-                        System.out.print("Сумма:");
-                        String Balance = sc.nextLine().trim();
-                        int ba = Integer.parseInt(Balance);
-                        continue;
-                    case 4:
-                        System.out.print("Завершено");
-                        start=false;
-                        break;
-                }
-            }
-            catch (NumberFormatException e){
-                System.out.println("Введите число");
-                continue;
-            }
+                        System.out.print("Сумма: ");
+                        double ba = Double.parseDouble(sc.nextLine().trim());
 
+                        blockchain.addTransaction(new Transaction(name_Sender, name_Geter, ba));
+                        break;
+                    case 2:
+                        blockchain.printAllTransactions();
+                        break;
+                    case 3:
+                        blockchain.printBlockchain();
+                        break;
+                    case 4:
+                        System.out.print("Введите имя пользователя: ");
+                        String user = sc.nextLine().trim();
+                        System.out.println("Баланс пользователя " + user + " = " + blockchain.getBalance(user) + "\n");
+                        break;
+                    case 5:
+                        System.out.println("Завершено.");
+                        start = false;
+                        break;
+                    case 6:
+                        System.out.println("Введите:\n1) Произвести транзакцию\n2) Вывести цепочку транзакций\n3) Вывести цепочку блоков\n4) Узнать баланс пользователя\n5) Завершить имитацию\n6) Показать меню\n");
+                        break;
+                    default:
+                        System.out.println("Неверная команда.");
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("Пожалуйста, введите число!");
+            }
         }
+        sc.close();
+
     }
 }
