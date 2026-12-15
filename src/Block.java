@@ -26,7 +26,7 @@ public class Block implements Serializable {
     public String calculateHash() {
         StringBuilder txData = new StringBuilder();
         for (Transaction tx : transactions) {
-            txData.append(tx.getHash()).append(";");
+            txData.append(tx.getTxid()).append(";");
         }
         String data = index + "|" + timestamp + "|" + previousHash + "|" + nonce + "|" + txData;
         try {

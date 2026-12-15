@@ -10,7 +10,7 @@ public class ClientApp {
 
         String currentUser = chooseUser(sc);
         NodeConfig.PeerInfo serverInfo = NodeConfig.getNode(currentUser);
-        System.out.println("\nПодключение к узлу пользователя «" + currentUser + "» (" +
+        System.out.println("\nПодключение к UTXO-узлу пользователя «" + currentUser + "» (" +
                 serverInfo.host + ":" + serverInfo.port + ")...");
 
         boolean running = true;
@@ -29,20 +29,23 @@ public class ClientApp {
                     handleBalance(serverInfo);
                     break;
                 case "4":
-                    handleVerifyChain(serverInfo);
+                    handleGetUtxos(serverInfo);
                     break;
                 case "5":
-                    handleEmulateReplay(serverInfo);
+                    handleVerifyChain(serverInfo);
                     break;
                 case "6":
-                    handleEmulateTamper(sc, serverInfo);
+                    handleEmulateReplay(serverInfo);
                     break;
                 case "7":
+                    handleEmulateTamper(sc, serverInfo);
+                    break;
+                case "8":
                     System.out.println("Работа клиента завершена.");
                     running = false;
                     break;
                 default:
-                    System.out.println("Неверная команда. Введите число от 1 до 7.");
+                    System.out.println("Неверная команда. Введите число от 1 до 8.");
             }
         }
         sc.close();
@@ -74,10 +77,11 @@ public class ClientApp {
         System.out.println("1. Пополнить свой баланс");
         System.out.println("2. Перевод другому участнику");
         System.out.println("3. Запросить свой баланс");
-        System.out.println("4. Проверить целостность локальной цепочки (тех. режим)");
-        System.out.println("5. Эмулировать повторную транзакцию");
-        System.out.println("6. Эмулировать подделку транзакции");
-        System.out.println("7. Выход");
+        System.out.println("4. Показать свои UTXO");
+        System.out.println("5. Проверить целостность цепочки (техрежим)");
+        System.out.println("6. Инициализировать повторную транзакцию");
+        System.out.println("7. Инициализировать подделку транзакции");
+        System.out.println("8. Выход");
         System.out.print("Выберите действие: ");
     }
 
@@ -106,26 +110,51 @@ public class ClientApp {
     }
 
     private static void handleBalance(NodeConfig.PeerInfo server) {
-        Message req = new Message(Message.Type.CLIENT_BALANCE);
-        sendAndPrint(server, req);
+        sendAndPrint(server, new Message(Message.Type.CLIENT_BALANCE));
+    }
+
+    private static void handleGetUtxos(NodeConfig.PeerInfo server) {
+        sendAndPrint(server, new Message(Message.Type.CLIENT_GET_UTXOS));
     }
 
     private static void handleVerifyChain(NodeConfig.PeerInfo server) {
-        Message req = new Message(Message.Type.CLIENT_VERIFY_CHAIN);
-        sendAndPrint(server, req);
+        sendAndPrint(server, new Message(Message.Type.CLIENT_VERIFY_CHAIN));
     }
 
     private static void handleEmulateReplay(NodeConfig.PeerInfo server) {
-        Message req = new Message(Message.Type.CLIENT_EMULATE_REPLAY);
-        sendAndPrint(server, req);
+        sendAndPrint(server, new Message(Message.Type.CLIENT_EMULATE_REPLAY));
     }
 
     private static void handleEmulateTamper(Scanner sc, NodeConfig.PeerInfo server) {
-        Double fakeAmount = readAmount(sc, "Введите поддельную сумму (например, 500): ");
-        if (fakeAmount == null) return;
+        System.out.println("Выберите тип подделки:");
+        System.out.println("1. Изменить сумму существующей транзакции (несовпадение хеша)");
+        System.out.println("2. Изменить получателя существующей транзакции (несовпадение хеша)");
+        System.out.println("3. Подставить несуществующий UTXO (некорректный UTXO)");
+        System.out.print("Ваш выбор: ");
+        String modeStr = sc.nextLine().trim();
 
         Message req = new Message(Message.Type.CLIENT_EMULATE_TAMPER);
-        req.setAmount(fakeAmount);
+        switch (modeStr) {
+            case "1":
+                Double fakeAmount = readAmount(sc, "Введите поддельную сумму (например, 500): ");
+                if (fakeAmount == null) return;
+                req.setTamperMode(1);
+                req.setAmount(fakeAmount);
+                break;
+            case "2":
+                System.out.println("Доступные участники: " + NodeConfig.getAllUserNames());
+                System.out.print("Введите поддельного получателя (например, Дмитрий): ");
+                req.setTamperMode(2);
+                req.setReceiver(sc.nextLine().trim());
+                break;
+            case "3":
+                req.setTamperMode(3);
+                req.setAmount(500.0);
+                break;
+            default:
+                System.out.println("Некорректный выбор.");
+                return;
+        }
         sendAndPrint(server, req);
     }
 

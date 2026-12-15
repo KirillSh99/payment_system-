@@ -1,74 +1,136 @@
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.UUID;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class Transaction implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private final String id;
-    private final String sender;
-    private final String receiver;
-    private final double amount;
+    private final List<TxInput> inputs;
+    private final List<UTXO> outputs;
     private final long timestamp;
-    private final String hash;
+    private final String txid;
     private String status;
 
-    public Transaction(String sender, String receiver, double amount) {
-        this.id = UUID.randomUUID().toString().substring(0, 8);
-        this.sender = sender;
-        this.receiver = receiver;
-        this.amount = amount;
+    public Transaction(List<TxInput> inputs, List<UTXO> outputs) {
+        this.inputs = new ArrayList<>(inputs);
+        this.outputs = new ArrayList<>();
+        for (UTXO out : outputs) {
+            this.outputs.add(out.copy());
+        }
         this.timestamp = System.currentTimeMillis();
         this.status = "PENDING";
-        this.hash = calculateHash();
+        this.txid = calculateHash();
+        for (UTXO out : this.outputs) {
+            out.setTxid(this.txid);
+        }
     }
 
-    private Transaction(String id, String sender, String receiver, double amount, long timestamp, String hash, String status) {
-        this.id = id;
-        this.sender = sender;
-        this.receiver = receiver;
-        this.amount = amount;
+    private Transaction(List<TxInput> inputs, List<UTXO> outputs, long timestamp, String txid, String status) {
+        this.inputs = new ArrayList<>(inputs);
+        this.outputs = new ArrayList<>();
+        for (UTXO out : outputs) {
+            this.outputs.add(out.copy());
+        }
         this.timestamp = timestamp;
-        this.hash = hash;
+        this.txid = txid;
         this.status = status;
     }
 
-    public Transaction createExactCopy() {
-        return new Transaction(id, sender, receiver, amount, timestamp, hash, "PENDING");
+    public static Transaction createCoinbase(String owner, double amount) {
+        List<UTXO> outs = new ArrayList<>();
+        outs.add(new UTXO("", 0, owner, amount, false));
+        return new Transaction(Collections.emptyList(), outs);
     }
 
-    public Transaction createTamperedCopy(double newAmount) {
-        return new Transaction(id, sender, receiver, newAmount, timestamp, hash, "PENDING");
+    public static Transaction createFakeUtxoTransfer(String receiver, double amount) {
+        List<TxInput> fakeInputs = new ArrayList<>();
+        fakeInputs.add(new TxInput("0000000000000000fakeutxo", 0));
+        List<UTXO> outs = new ArrayList<>();
+        outs.add(new UTXO("", 0, receiver, amount, false));
+        return new Transaction(fakeInputs, outs);
+    }
+
+    public Transaction createExactCopy() {
+        List<UTXO> copiedOutputs = new ArrayList<>();
+        for (UTXO out : outputs) {
+            copiedOutputs.add(new UTXO(out.getTxid(), out.getOutputIndex(), out.getOwner(), out.getAmount(), false));
+        }
+        return new Transaction(inputs, copiedOutputs, timestamp, txid, "PENDING");
+    }
+
+    public Transaction createTamperedAmountCopy(double newAmount) {
+        List<UTXO> tamperedOutputs = new ArrayList<>();
+        for (int i = 0; i < outputs.size(); i++) {
+            UTXO out = outputs.get(i);
+            double amt = (i == 0) ? newAmount : out.getAmount();
+            tamperedOutputs.add(new UTXO(out.getTxid(), out.getOutputIndex(), out.getOwner(), amt, false));
+        }
+        return new Transaction(inputs, tamperedOutputs, timestamp, txid, "PENDING");
+    }
+
+    public Transaction createTamperedReceiverCopy(String newReceiver) {
+        List<UTXO> tamperedOutputs = new ArrayList<>();
+        for (int i = 0; i < outputs.size(); i++) {
+            UTXO out = outputs.get(i);
+            String owner = (i == 0) ? newReceiver : out.getOwner();
+            tamperedOutputs.add(new UTXO(out.getTxid(), out.getOutputIndex(), owner, out.getAmount(), false));
+        }
+        return new Transaction(inputs, tamperedOutputs, timestamp, txid, "PENDING");
+    }
+
+    public boolean isCoinbase() {
+        return inputs.isEmpty();
     }
 
     public String calculateHash() {
-        String data = id + "|" + sender + "|" + receiver + "|" + Double.toString(amount) + "|" + timestamp;
+        StringBuilder sbData = new StringBuilder();
+        sbData.append(timestamp).append("|IN:");
+        for (TxInput in : inputs) {
+            sbData.append(in.getTxid()).append(":").append(in.getOutputIndex()).append(",");
+        }
+        sbData.append("|OUT:");
+        for (UTXO out : outputs) {
+            sbData.append(out.getOutputIndex())
+                    .append(":")
+                    .append(out.getOwner())
+                    .append(":")
+                    .append(Double.toString(out.getAmount()))
+                    .append(",");
+        }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(data.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
+            byte[] bytes = digest.digest(sbData.toString().getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
             for (byte b : bytes) {
-                sb.append(String.format("%02x", b));
+                hex.append(String.format("%02x", b));
             }
-            return sb.toString();
+            return hex.toString();
         } catch (Exception e) {
             throw new RuntimeException("Ошибка вычисления SHA-256 для транзакции", e);
         }
     }
 
-    public String getId() { return id; }
-    public String getSender() { return sender; }
-    public String getReceiver() { return receiver; }
-    public double getAmount() { return amount; }
+    public List<TxInput> getInputs() { return new ArrayList<>(inputs); }
+    public List<UTXO> getOutputs() { return outputs; }
     public long getTimestamp() { return timestamp; }
-    public String getHash() { return hash; }
+    public String getTxid() { return txid; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 
     @Override
     public String toString() {
-        return String.format("[%s] %s -> %s : %.2f (статус: %s, хеш: %s...)",
-                id, sender, receiver, amount, status, hash.substring(0, 10));
+        String shortId = txid.length() > 10 ? txid.substring(0, 10) + "..." : txid;
+        StringBuilder outDesc = new StringBuilder();
+        for (int i = 0; i < outputs.size(); i++) {
+            UTXO o = outputs.get(i);
+            if (i > 0) outDesc.append(", ");
+            outDesc.append(o.getOwner()).append(":").append(String.format("%.2f", o.getAmount()));
+        }
+        String inDesc = isCoinbase() ? "COINBASE (пополнение)" : inputs.toString();
+        return String.format("[txid=%s | статус=%s | входы=%s -> выходы=(%s)]",
+                shortId, status, inDesc, outDesc);
     }
 }

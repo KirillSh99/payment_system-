@@ -7,6 +7,7 @@ public class Message implements Serializable {
         CLIENT_DEPOSIT,
         CLIENT_TRANSFER,
         CLIENT_BALANCE,
+        CLIENT_GET_UTXOS,
         CLIENT_VERIFY_CHAIN,
         CLIENT_EMULATE_REPLAY,
         CLIENT_EMULATE_TAMPER,
@@ -22,6 +23,7 @@ public class Message implements Serializable {
     private String sender;
     private String receiver;
     private double amount;
+    private int tamperMode;
     private Transaction transaction;
     private Block block;
     private boolean success;
@@ -48,6 +50,8 @@ public class Message implements Serializable {
     public void setReceiver(String receiver) { this.receiver = receiver; }
     public double getAmount() { return amount; }
     public void setAmount(double amount) { this.amount = amount; }
+    public int getTamperMode() { return tamperMode; }
+    public void setTamperMode(int tamperMode) { this.tamperMode = tamperMode; }
     public Transaction getTransaction() { return transaction; }
     public void setTransaction(Transaction transaction) { this.transaction = transaction; }
     public Block getBlock() { return block; }
